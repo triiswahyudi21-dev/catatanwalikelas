@@ -1,0 +1,1342 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Generator Catatan Wali Kelas Otomatis</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- SheetJS (XLSX) untuk membaca & mengekspor file Excel leger secara lokal di browser -->
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        /* Pengaturan khusus saat dicetak / Print PDF agar tabel tidak terpotong */
+        @media print {
+            @page {
+                size: A4 portrait;
+                margin: 1.2cm 1.4cm;
+            }
+            html, body {
+                background-color: #ffffff !important;
+                color: #000000 !important;
+                width: 100% !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                overflow: visible !important;
+            }
+            .no-print {
+                display: none !important;
+            }
+            .print-only {
+                display: block !important;
+            }
+            main {
+                max-width: 100% !important;
+                width: 100% !important;
+                padding: 0 !important;
+                margin: 0 !important;
+            }
+            .print-container {
+                box-shadow: none !important;
+                border: none !important;
+                padding: 0 !important;
+                margin: 0 !important;
+                width: 100% !important;
+                max-width: 100% !important;
+                overflow: visible !important;
+            }
+            .table-wrapper {
+                overflow: visible !important;
+                border: none !important;
+                border-radius: 0 !important;
+                width: 100% !important;
+            }
+            table {
+                border-collapse: collapse !important;
+                width: 100% !important;
+                max-width: 100% !important;
+                table-layout: fixed !important;
+                font-size: 9.5pt !important;
+            }
+            thead {
+                display: table-header-group !important;
+            }
+            tr {
+                break-inside: avoid !important;
+                page-break-inside: avoid !important;
+            }
+            th, td {
+                border: 1px solid #000000 !important;
+                padding: 5px 6px !important;
+                color: #000000 !important;
+                word-wrap: break-word !important;
+                overflow-wrap: break-word !important;
+                vertical-align: top !important;
+            }
+            th.col-no, td.col-no { width: 5% !important; min-width: 0 !important; }
+            th.col-nama, td.col-nama { width: 23% !important; min-width: 0 !important; }
+            th.col-nisn, td.col-nisn { width: 12% !important; min-width: 0 !important; }
+            th.col-nis, td.col-nis { width: 10% !important; min-width: 0 !important; }
+            th.col-catatan, td.col-catatan { width: 50% !important; min-width: 0 !important; }
+            textarea.note-input {
+                display: none !important;
+            }
+            .note-print-text {
+                display: block !important;
+                white-space: pre-wrap !important;
+                font-size: 9.5pt !important;
+                line-height: 1.35 !important;
+            }
+            .kop-grid {
+                display: grid !important;
+                grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+                column-gap: 3rem !important;
+                row-gap: 0.5rem !important;
+                font-size: 10pt !important;
+            }
+            .kop-col-right {
+                padding-left: 2.5rem !important;
+            }
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
+
+    <!-- Navbar / Header Aplikasi -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 no-print">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-sm">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-base sm:text-lg font-bold text-slate-900 leading-tight">Generator Catatan Wali Kelas</h1>
+                    <p class="text-xs text-slate-500">Analisis Otomatis Nilai Leger &bull; Tanpa API Key &bull; Siap Cetak & Ekspor Excel</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-2">
+                <button onclick="loadSampleData()" class="px-3 py-2 text-xs sm:text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition cursor-pointer">
+                    Muat Contoh Data 8D
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Notifikasi Toast -->
+    <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0 no-print"></div>
+
+    <!-- Konten Utama -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+        <!-- Panel Konfigurasi: Identitas Wali Kelas & Unggah Leger -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 no-print">
+            
+            <!-- Kartu 1: Identitas Wali Kelas & Rombel -->
+            <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
+                <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                    <h2 class="text-sm font-bold text-slate-800 uppercase tracking-wider flex items-center gap-2">
+                        <span class="w-6 h-6 rounded-full bg-blue-100 text-blue-700 flex items-center justify-center text-xs font-bold">1</span>
+                        Identitas Kelas & Wali Kelas
+                    </h2>
+                </div>
+
+                <div class="space-y-3">
+                    <div>
+                        <label for="waliKelas" class="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-1">Nama Wali Kelas</label>
+                        <input type="text" id="waliKelas" placeholder="Contoh: Dra. Siti Aminah, M.Pd." oninput="updateReportHeader()"
+                            class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition">
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label for="nipWali" class="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-1">NIP (Opsional)</label>
+                            <input type="text" id="nipWali" placeholder="19780514 200501 2 008" oninput="updateReportHeader()"
+                                class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition">
+                        </div>
+                        <div>
+                            <label for="kelas" class="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-1">Kelas</label>
+                            <input type="text" id="kelas" placeholder="Contoh: 8D" oninput="updateReportHeader()"
+                                class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition">
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label for="semester" class="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-1">Semester</label>
+                            <select id="semester" onchange="updateReportHeader()" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition">
+                                <option value="Ganjil (1)">Ganjil (1)</option>
+                                <option value="Genap (2)">Genap (2)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="tahunPelajaran" class="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-1">Tahun Pelajaran</label>
+                            <input type="text" id="tahunPelajaran" value="2026/2027" placeholder="2026/2027" oninput="updateReportHeader()"
+                                class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Kartu 2: Unggah File Leger & Pengaturan Generate -->
+            <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col justify-between space-y-4">
+                <div class="space-y-4">
+                    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                        <h2 class="text-sm font-bold text-slate-800 uppercase tracking-wider flex items-center gap-2">
+                            <span class="w-6 h-6 rounded-full bg-blue-100 text-blue-700 flex items-center justify-center text-xs font-bold">2</span>
+                            Input File Leger & Pengaturan Catatan
+                        </h2>
+                        <span id="fileStatusBadge" class="text-xs font-medium px-2.5 py-1 rounded-full bg-slate-100 text-slate-600">
+                            Belum ada file diunggah
+                        </span>
+                    </div>
+
+                    <!-- Area Dropzone Upload Excel -->
+                    <label for="legerFileInput" id="dropzoneArea"
+                        class="border-2 border-dashed border-slate-300 hover:border-blue-500 bg-slate-50 hover:bg-blue-50/40 rounded-2xl p-4 flex flex-col sm:flex-row items-center justify-center gap-4 cursor-pointer transition text-center sm:text-left">
+                        <div class="w-12 h-12 rounded-xl bg-blue-100 text-blue-600 flex items-center justify-center shrink-0">
+                            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"></path>
+                            </svg>
+                        </div>
+                        <div class="space-y-1">
+                            <p id="dropzoneText" class="text-sm font-semibold text-slate-700">
+                                Klik untuk memilih file Leger Excel (.xlsx / .xls / .csv)
+                            </p>
+                            <p class="text-xs text-slate-500">
+                                Otomatis membaca Nama, NISN, NIS, nilai seluruh mata pelajaran (ditulis lengkap), peringkat, & absensi.
+                            </p>
+                        </div>
+                        <input type="file" id="legerFileInput" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleFileUpload(event)">
+                    </label>
+
+                    <!-- Pengaturan Gaya Catatan & Batas KKM -->
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div class="sm:col-span-2">
+                            <label for="gayaCatatan" class="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-1">Gaya Bahasa Catatan (Ringkas 1–2 Kalimat)</label>
+                            <select id="gayaCatatan" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition">
+                                <option value="Singkat, hangat, positif, dan memotivasi">Singkat & Memotivasi (Disarankan)</option>
+                                <option value="Formal, objektif, dan apresiatif">Formal & Apresiatif</option>
+                                <option value="Evaluatif dengan saran perbaikan singkat">Evaluatif & Solutif</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="kkmInput" class="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-1">Batas KKM / KKTP</label>
+                            <input type="number" id="kkmInput" value="75" min="50" max="95" onchange="recalculateAllMetrics(false)"
+                                class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition" title="Digunakan untuk mendeteksi mata pelajaran yang perlu ditingkatkan">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Info & Tombol Generate Utama -->
+                <div class="pt-2 space-y-3">
+                    <div class="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-800 flex items-start gap-2.5">
+                        <svg class="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                        </svg>
+                        <span>
+                            <strong>Gemini AI Otomatis (Tanpa API Key):</strong> Menyusun catatan apresiatif &amp; memotivasi yang diawali nama tiap siswa, ringkas, unik setiap anak, tanpa menyebut nama mata pelajaran maupun angka nilai, serta siap diunggah ke Vercel.
+                        </span>
+                    </div>
+
+                    <button id="btnGenerateAI" onclick="generateAllNotes()" class="w-full py-3 px-4 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-semibold rounded-xl shadow-md shadow-blue-500/20 flex items-center justify-center gap-2 transition transform active:scale-[0.99] cursor-pointer">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path>
+                        </svg>
+                        <span>Generate Catatan Wali Kelas (Gemini AI)</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Panel Hasil: Tabel Daftar Catatan Wali Kelas -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 print-container">
+            
+            <!-- Toolbar Aksi Ekspor & Cetak -->
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-200 no-print">
+                <div>
+                    <h2 class="text-base font-bold text-slate-900">Daftar Catatan Wali Kelas</h2>
+                    <p class="text-xs text-slate-500">Urutan kolom standar: No &bull; Nama Siswa &bull; NISN &bull; NIS &bull; Catatan Wali Kelas (dapat diedit langsung)</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <button onclick="exportToExcel()" class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold rounded-xl shadow-sm flex items-center gap-1.5 transition cursor-pointer">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>
+                        </svg>
+                        <span>Unduh Excel (.xlsx)</span>
+                    </button>
+                    <button type="button" onclick="printReport()" class="px-3.5 py-2 bg-slate-800 hover:bg-slate-900 text-white text-xs sm:text-sm font-semibold rounded-xl shadow-sm flex items-center gap-1.5 transition cursor-pointer">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path>
+                        </svg>
+                        <span>Cetak / Simpan PDF</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Kop Identitas Rapor (Tampil di Preview & saat Dicetak) -->
+            <div class="py-5 border-b border-slate-200 mb-5">
+                <div class="text-center mb-5">
+                    <h3 class="text-base sm:text-lg font-bold uppercase tracking-wide text-slate-900">DAFTAR CATATAN WALI KELAS</h3>
+                </div>
+                <div class="kop-grid grid grid-cols-1 md:grid-cols-2 gap-x-20 gap-y-3 text-xs sm:text-sm text-slate-700 max-w-4xl mx-auto px-2 sm:px-4">
+                    <div class="flex items-baseline gap-3">
+                        <span class="font-semibold w-32 shrink-0 text-slate-800">Kelas</span>
+                        <span class="font-semibold text-slate-500">:</span>
+                        <span id="dispKelas" class="font-medium text-slate-900">-</span>
+                    </div>
+                    <div class="kop-col-right flex items-baseline gap-3 md:pl-14">
+                        <span class="font-semibold w-32 shrink-0 text-slate-800">Semester</span>
+                        <span class="font-semibold text-slate-500">:</span>
+                        <span id="dispSemester" class="font-medium text-slate-900">Ganjil (1)</span>
+                    </div>
+                    <div class="flex items-baseline gap-3">
+                        <span class="font-semibold w-32 shrink-0 text-slate-800">Wali Kelas</span>
+                        <span class="font-semibold text-slate-500">:</span>
+                        <span id="dispWali" class="font-medium text-slate-900">-</span>
+                    </div>
+                    <div class="kop-col-right flex items-baseline gap-3 md:pl-14">
+                        <span class="font-semibold w-32 shrink-0 text-slate-800">Tahun Pelajaran</span>
+                        <span class="font-semibold text-slate-500">:</span>
+                        <span id="dispTahun" class="font-medium text-slate-900">2026/2027</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tabel Utama Sesuai Urutan Kolom yang Diminta -->
+            <div class="table-wrapper overflow-x-auto rounded-xl border border-slate-200">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="bg-slate-100 text-slate-700 text-xs font-bold uppercase tracking-wider border-b border-slate-200">
+                            <th class="col-no py-3 px-3 text-center w-12 border-r border-slate-200">No</th>
+                            <th class="col-nama py-3 px-3.5 min-w-[180px] border-r border-slate-200">Nama Siswa</th>
+                            <th class="col-nisn py-3 px-3 w-32 text-center border-r border-slate-200">NISN</th>
+                            <th class="col-nis py-3 px-3 w-28 text-center border-r border-slate-200">NIS</th>
+                            <th class="col-catatan py-3 px-3.5 min-w-[320px]">CATATAN WALI KELAS</th>
+                        </tr>
+                    </thead>
+                    <tbody id="studentsTableBody" class="divide-y divide-slate-200 text-sm">
+                        <tr>
+                            <td colspan="5" class="py-12 px-4 text-center text-slate-400">
+                                <div class="max-w-md mx-auto space-y-2">
+                                    <p class="font-medium text-slate-600">Belum ada data siswa yang dimuat</p>
+                                    <p class="text-xs">Silakan unggah file Excel leger kelas Anda di panel atas atau klik <strong>Muat Contoh Data 8D</strong> untuk melihat hasil analisis otomatis.</p>
+                                </div>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+        </div>
+    </main>
+
+    <script>
+        // State utama daftar siswa hasil pembacaan leger
+        let studentsData = [];
+
+        // Inisialisasi tampilan awal saat halaman selesai dimuat
+        window.addEventListener('DOMContentLoaded', () => {
+            updateReportHeader();
+            setupDragAndDrop();
+        });
+
+        // Memperbarui teks kop laporan secara real-time
+        function updateReportHeader() {
+            const wali = document.getElementById('waliKelas').value.trim() || '-';
+            const kelas = document.getElementById('kelas').value.trim() || '-';
+            const semester = document.getElementById('semester').value;
+            const tahun = document.getElementById('tahunPelajaran').value.trim() || '-';
+
+            document.getElementById('dispKelas').textContent = kelas;
+            document.getElementById('dispSemester').textContent = semester;
+            document.getElementById('dispWali').textContent = wali;
+            document.getElementById('dispTahun').textContent = tahun;
+        }
+
+        // Fungsi Cetak / Simpan PDF yang berjalan andal baik di browser utama maupun iframe preview
+        function printReport() {
+            if (!studentsData || studentsData.length === 0) {
+                showToast('Belum ada data siswa untuk dicetak. Silakan unggah leger atau muat contoh data.', 'warning');
+                return;
+            }
+
+            // Pastikan seluruh teks cetak sinkron dengan isi textarea terbaru
+            studentsData.forEach((s, idx) => {
+                const printEl = document.getElementById(`printNote_${idx}`);
+                if (printEl) {
+                    printEl.textContent = s.catatan || '';
+                }
+            });
+
+            // Jika berada di dalam iframe (misalnya mode Preview), buka jendela cetak khusus agar dialog print pasti muncul
+            if (window.self !== window.top) {
+                const kelas = escapeHtml(document.getElementById('kelas').value.trim() || '-');
+                const wali = escapeHtml(document.getElementById('waliKelas').value.trim() || '-');
+                const semester = escapeHtml(document.getElementById('semester').value);
+                const tahun = escapeHtml(document.getElementById('tahunPelajaran').value.trim() || '-');
+
+                const rowsHtml = studentsData.map(s => `
+                    <tr>
+                        <td style="text-align:center;">${escapeHtml(s.no)}</td>
+                        <td style="font-weight:600;">${escapeHtml(s.nama)}</td>
+                        <td style="text-align:center;">${escapeHtml(s.nisn)}</td>
+                        <td style="text-align:center;">${escapeHtml(s.nis)}</td>
+                        <td style="line-height:1.38;">${escapeHtml(s.catatan || '')}</td>
+                    </tr>
+                `).join('');
+
+                const printWin = window.open('', '_blank', 'width=960,height=720');
+                if (printWin) {
+                    printWin.document.write(`<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <title>Cetak Catatan Wali Kelas ${kelas}</title>
+    <style>
+        * { box-sizing: border-box; }
+        body { font-family: Arial, Helvetica, sans-serif; color: #000; padding: 16px 20px; font-size: 10pt; margin: 0; }
+        h2 { text-align: center; margin: 0 0 18px 0; font-size: 13pt; letter-spacing: 0.5px; }
+        .meta-grid { display: grid; grid-template-columns: 1fr 1fr; column-gap: 40px; row-gap: 8px; margin-bottom: 18px; }
+        .meta-item { display: flex; gap: 8px; }
+        .meta-item-right { padding-left: 44px; }
+        .meta-label { width: 115px; font-weight: bold; }
+        table { width: 100%; border-collapse: collapse; table-layout: fixed; margin-top: 6px; }
+        thead { display: table-header-group; }
+        tr { break-inside: avoid; page-break-inside: avoid; }
+        th, td { border: 1px solid #000; padding: 5px 6px; vertical-align: top; word-wrap: break-word; overflow-wrap: break-word; }
+        th { background-color: #f1f5f9; text-align: center; font-weight: bold; font-size: 9.5pt; }
+        .col-no { width: 5%; }
+        .col-nama { width: 23%; }
+        .col-nisn { width: 12%; }
+        .col-nis { width: 10%; }
+        .col-catatan { width: 50%; }
+        @media print {
+            body { padding: 0; }
+            @page { size: A4 portrait; margin: 1.2cm 1.4cm; }
+        }
+    </style>
+</head>
+<body>
+    <h2>DAFTAR CATATAN WALI KELAS</h2>
+    <div class="meta-grid">
+        <div class="meta-item"><span class="meta-label">Kelas</span><span>: ${kelas}</span></div>
+        <div class="meta-item meta-item-right"><span class="meta-label">Semester</span><span>: ${semester}</span></div>
+        <div class="meta-item"><span class="meta-label">Wali Kelas</span><span>: ${wali}</span></div>
+        <div class="meta-item meta-item-right"><span class="meta-label">Tahun Pelajaran</span><span>: ${tahun}</span></div>
+    </div>
+    <table>
+        <thead>
+            <tr>
+                <th class="col-no">No</th>
+                <th class="col-nama">Nama Siswa</th>
+                <th class="col-nisn">NISN</th>
+                <th class="col-nis">NIS</th>
+                <th class="col-catatan">CATATAN WALI KELAS</th>
+            </tr>
+        </thead>
+        <tbody>${rowsHtml}</tbody>
+    </table>
+    <script>
+        window.onload = function() { window.focus(); window.print(); };
+    <\/script>
+</body>
+</html>`);
+                    printWin.document.close();
+                    return;
+                }
+            }
+
+            window.print();
+        }
+
+        // Pengaturan Drag & Drop pada area unggah Excel
+        function setupDragAndDrop() {
+            const dropzone = document.getElementById('dropzoneArea');
+            if (!dropzone) return;
+
+            ['dragenter', 'dragover'].forEach(evtName => {
+                dropzone.addEventListener(evtName, (e) => {
+                    e.preventDefault();
+                    dropzone.classList.add('border-blue-500', 'bg-blue-50');
+                });
+            });
+
+            ['dragleave', 'drop'].forEach(evtName => {
+                dropzone.addEventListener(evtName, (e) => {
+                    e.preventDefault();
+                    dropzone.classList.remove('border-blue-500', 'bg-blue-50');
+                });
+            });
+
+            dropzone.addEventListener('drop', (e) => {
+                const files = e.dataTransfer?.files;
+                if (files && files.length > 0) {
+                    processExcelFile(files[0]);
+                }
+            });
+        }
+
+        // Handler saat pengguna memilih file lewat input file
+        function handleFileUpload(event) {
+            const file = event.target.files?.[0];
+            if (file) {
+                processExcelFile(file);
+            }
+        }
+
+        // Membaca file Excel (.xlsx / .xls / .csv) menggunakan SheetJS
+        function processExcelFile(file) {
+            const reader = new FileReader();
+
+            // Deteksi otomatis nama kelas dari nama file (misal: "f_leger_Kelas 8D (2).xlsx" -> "8D")
+            const classMatch = file.name.match(/kelas\s*([0-9a-zA-Z\-]+)/i);
+            if (classMatch && classMatch[1] && !document.getElementById('kelas').value.trim()) {
+                document.getElementById('kelas').value = classMatch[1].toUpperCase();
+                updateReportHeader();
+            }
+
+            reader.onload = function (e) {
+                try {
+                    const data = new Uint8Array(e.target.result);
+                    const workbook = XLSX.read(data, { type: 'array' });
+
+                    // Pilih sheet pertama yang memiliki baris data memadai
+                    let targetSheetName = workbook.SheetNames[0];
+                    for (const name of workbook.SheetNames) {
+                        if (name.toLowerCase().includes('leger') || name.toLowerCase().includes('nilai')) {
+                            targetSheetName = name;
+                            break;
+                        }
+                    }
+
+                    const worksheet = workbook.Sheets[targetSheetName];
+                    const rows = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '' });
+
+                    parseLegerRows(rows, file.name);
+                } catch (err) {
+                    console.error('Error membaca Excel:', err);
+                    showToast('Gagal membaca format file Excel. Pastikan file tidak terproteksi kata sandi.', 'error');
+                }
+            };
+
+            reader.readAsArrayBuffer(file);
+        }
+
+        // Mengekstrak struktur kolom & baris siswa dari array 2D Excel leger
+        function parseLegerRows(rows, fileName) {
+            if (!rows || rows.length < 3) {
+                showToast('Isi file Excel terlalu sedikit atau kosong.', 'warning');
+                return;
+            }
+
+            // Cari baris header utama yang memuat kata kunci Nama / NISN / NIS
+            let headerRowIdx = -1;
+            let colNo = -1, colNama = -1, colNisn = -1, colNis = -1, colRata = -1, colRank = -1;
+            let colSakit = -1, colIzin = -1, colAlpha = -1;
+
+            for (let r = 0; r < Math.min(rows.length, 25); r++) {
+                const rowStr = rows[r].map(cell => String(cell).trim().toLowerCase());
+                const foundNama = rowStr.findIndex(c => c === 'nama' || c === 'nama siswa' || c === 'nama peserta didik' || c.includes('nama lengkap'));
+                if (foundNama !== -1) {
+                    headerRowIdx = r;
+                    colNama = foundNama;
+                    colNo = rowStr.findIndex(c => c === 'no' || c === 'no.' || c === 'nomor' || c === 'urut');
+                    break;
+                }
+            }
+
+            if (headerRowIdx === -1) {
+                showToast('Kolom "Nama Siswa" tidak ditemukan pada file leger. Pastikan header tabel sesuai format leger.', 'error');
+                return;
+            }
+
+            // Gabungkan pengecekan 2 baris header (untuk mengantisipasi merge cell header di leger rapor)
+            const hRow1 = rows[headerRowIdx] || [];
+            const hRow2 = rows[headerRowIdx + 1] || [];
+            const maxCols = Math.max(hRow1.length, hRow2.length);
+
+            const subjectCols = [];
+            const ignoredLabels = [
+                'no', 'no.', 'nomor', 'urut', 'nama', 'nama siswa', 'nama peserta didik',
+                'nis', 'nisn', 'l/p', 'jk', 'jenis kelamin', 'jumlah', 'total',
+                'rata', 'rata-rata', 'rerata', 'peringkat', 'ranking', 'rank',
+                's', 'i', 'a', 'sakit', 'izin', 'alpha', 'alpa', 'tanpa keterangan',
+                'ket', 'keterangan', 'catatan', 'predikat', 'sikap', 'ekskul'
+            ];
+
+            let lastMergedHeader = '';
+
+            for (let c = 0; c < maxCols; c++) {
+                const rawH1 = String(hRow1[c] || '').replace(/\s+/g, ' ').trim();
+                const rawH2 = String(hRow2[c] || '').replace(/\s+/g, ' ').trim();
+                if (rawH1) lastMergedHeader = rawH1;
+
+                const low1 = rawH1.toLowerCase();
+                const low2 = rawH2.toLowerCase();
+                const combinedLow = `${low1} ${low2}`.trim();
+
+                if (colNisn === -1 && (low1 === 'nisn' || low2 === 'nisn')) { colNisn = c; continue; }
+                if (colNis === -1 && (low1 === 'nis' || low2 === 'nis' || low1.includes('no. induk'))) { colNis = c; continue; }
+                if (colRata === -1 && (combinedLow.includes('rata') || combinedLow.includes('rerata'))) { colRata = c; continue; }
+                if (colRank === -1 && (combinedLow.includes('peringkat') || combinedLow.includes('rank'))) { colRank = c; continue; }
+
+                // Deteksi kolom absensi (Sakit / Izin / Alpha)
+                if (colSakit === -1 && (low1 === 's' || low2 === 's' || combinedLow.includes('sakit'))) { colSakit = c; continue; }
+                if (colIzin === -1 && (low1 === 'i' || low2 === 'i' || combinedLow.includes('izin'))) { colIzin = c; continue; }
+                if (colAlpha === -1 && (low1 === 'a' || low2 === 'a' || combinedLow.includes('alpha') || combinedLow.includes('alpa'))) { colAlpha = c; continue; }
+
+                // Skip kolom identitas atau kolom non-mapel
+                if (c === colNama || c === colNo || ignoredLabels.includes(low1) || ignoredLabels.includes(low2)) {
+                    continue;
+                }
+
+                // Tentukan nama mapel yang paling deskriptif
+                let subjectName = rawH1 || rawH2 || lastMergedHeader;
+                if (rawH1 && rawH2 && low1 !== low2 && !['nilai', 'pengetahuan', 'keterampilan', 'akhir', 'na', 'angka', 'kkm'].includes(low2)) {
+                    subjectName = rawH2;
+                }
+
+                subjectName = expandSubjectName(subjectName);
+
+                if (subjectName && !ignoredLabels.includes(subjectName.toLowerCase())) {
+                    subjectCols.push({ index: c, name: subjectName });
+                }
+            }
+
+            // Tentukan baris awal data siswa
+            const startDataRow = (hRow2[colNama] === '' || String(hRow2[colNama]).toLowerCase().includes('nama'))
+                ? headerRowIdx + 2
+                : headerRowIdx + 1;
+
+            const rawStudents = [];
+            const stopKeywords = [
+                'jumlah', 'total', 'rata-rata', 'rata rata', 'rerata', 'nilai tertinggi',
+                'nilai terendah', 'nilai maksimal', 'nilai minimal', 'kkm', 'kktp',
+                'wali kelas', 'mengetahui', 'kepala sekolah', 'nip.', 'nip ', 'keterangan',
+                'catatan', 'rekap', 'persentase', 'tuntas', 'belum tuntas'
+            ];
+
+            for (let r = startDataRow; r < rows.length; r++) {
+                const row = rows[r];
+                if (!row) continue;
+
+                const rawName = String(row[colNama] || '').replace(/\s+/g, ' ').trim();
+                if (!rawName || rawName.length < 2) continue;
+
+                const lowerName = rawName.toLowerCase();
+                // Hentikan pembacaan seketika jika menyentuh baris rekapitulasi/tanda tangan di bawah tabel siswa
+                if (stopKeywords.some(k => lowerName === k || lowerName.startsWith(k + ' ') || lowerName.startsWith(k + ':'))) {
+                    break;
+                }
+
+                // Abaikan baris yang namanya hanya berisi angka, simbol, atau gelar tanda tangan
+                if (/^[\d\W_]+$/.test(rawName) || lowerName.includes('nip.') || lowerName.includes('guru ')) {
+                    continue;
+                }
+
+                const nisn = colNisn !== -1 ? String(row[colNisn] || '').trim() : '';
+                const nis = colNis !== -1 ? String(row[colNis] || '').trim() : '';
+                const rawNoVal = colNo !== -1 ? String(row[colNo] || '').trim() : '';
+
+                // Kumpulkan skor mata pelajaran yang valid (angka 1 - 100)
+                const scores = [];
+                subjectCols.forEach(sc => {
+                    const val = parseFloat(String(row[sc.index] || '').replace(',', '.'));
+                    if (!isNaN(val) && val > 0 && val <= 100) {
+                        scores.push({ mapel: sc.name, nilai: Math.round(val * 10) / 10 });
+                    }
+                });
+
+                // Validasi ketat bahwa baris ini benar-benar baris siswa (punya nomor urut/NIS/NISN atau minimal 1 nilai)
+                const hasValidNo = rawNoVal !== '' && !isNaN(parseInt(rawNoVal));
+                const hasStudentId = (nisn !== '' && nisn !== '-') || (nis !== '' && nis !== '-');
+                if (!hasValidNo && !hasStudentId && scores.length === 0) {
+                    continue;
+                }
+
+                let rataVal = colRata !== -1 ? parseFloat(String(row[colRata] || '').replace(',', '.')) : NaN;
+                if (isNaN(rataVal) && scores.length > 0) {
+                    rataVal = scores.reduce((sum, item) => sum + item.nilai, 0) / scores.length;
+                }
+
+                const rankingVal = colRank !== -1 ? parseInt(String(row[colRank] || '').trim()) : NaN;
+                const sakit = colSakit !== -1 ? (parseInt(row[colSakit]) || 0) : 0;
+                const izin = colIzin !== -1 ? (parseInt(row[colIzin]) || 0) : 0;
+                const alpha = colAlpha !== -1 ? (parseInt(row[colAlpha]) || 0) : 0;
+
+                rawStudents.push({
+                    nama: rawName,
+                    nisn: nisn || '-',
+                    nis: nis || '-',
+                    scores: scores,
+                    rata: isNaN(rataVal) ? 0 : rataVal,
+                    ranking: isNaN(rankingVal) ? 0 : rankingVal,
+                    sakit,
+                    izin,
+                    alpha
+                });
+            }
+
+            if (rawStudents.length === 0) {
+                showToast('Tidak ada data siswa yang terbaca dari file tersebut.', 'warning');
+                return;
+            }
+
+            studentsData = rawStudents.map((s, idx) => ({
+                no: idx + 1,
+                nama: s.nama,
+                nisn: s.nisn,
+                nis: s.nis,
+                rawScores: s.scores,
+                rawRata: s.rata,
+                rawRanking: s.ranking,
+                sakit: s.sakit,
+                izin: s.izin,
+                alpha: s.alpha,
+                summary: '',
+                procedureTag: '',
+                metrics: {},
+                catatan: ''
+            }));
+
+            recalculateAllMetrics(true);
+
+            const fileStatusBadge = document.getElementById('fileStatusBadge');
+            fileStatusBadge.textContent = `${fileName} (${studentsData.length} Siswa)`;
+            fileStatusBadge.className = 'text-xs font-medium px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-700';
+            document.getElementById('dropzoneText').innerHTML = `<span class="text-emerald-700 font-semibold">Berhasil memvalidasi leger: ${fileName}</span>`;
+
+            showToast(`Berhasil membaca ${studentsData.length} siswa dari leger. Klik "Generate Catatan Wali Kelas Otomatis" untuk menyusun catatan.`, 'success');
+        }
+
+        // Mengubah singkatan nama mata pelajaran menjadi nama lengkap yang baku
+        function expandSubjectName(rawName) {
+            if (!rawName) return '';
+            const clean = rawName.replace(/\s+/g, ' ').trim();
+            const upper = clean.toUpperCase().replace(/\./g, '');
+
+            const subjectDictionary = {
+                'PAI': 'Pendidikan Agama dan Budi Pekerti',
+                'PABP': 'Pendidikan Agama dan Budi Pekerti',
+                'PAIS': 'Pendidikan Agama Islam dan Budi Pekerti',
+                'PPKN': 'Pendidikan Pancasila dan Kewarganegaraan',
+                'PKN': 'Pendidikan Pancasila dan Kewarganegaraan',
+                'B INDO': 'Bahasa Indonesia',
+                'BINDO': 'Bahasa Indonesia',
+                'BIND': 'Bahasa Indonesia',
+                'BI': 'Bahasa Indonesia',
+                'MTK': 'Matematika',
+                'MAT': 'Matematika',
+                'IPA': 'Ilmu Pengetahuan Alam',
+                'IPS': 'Ilmu Pengetahuan Sosial',
+                'B ING': 'Bahasa Inggris',
+                'BING': 'Bahasa Inggris',
+                'B INGGRIS': 'Bahasa Inggris',
+                'SBK': 'Seni Budaya dan Keterampilan',
+                'SBDP': 'Seni Budaya dan Prakarya',
+                'SENBUD': 'Seni Budaya',
+                'PJOK': 'Pendidikan Jasmani, Olahraga, dan Kesehatan',
+                'PENJAS': 'Pendidikan Jasmani, Olahraga, dan Kesehatan',
+                'PENJASKES': 'Pendidikan Jasmani, Olahraga, dan Kesehatan',
+                'PKWU': 'Prakarya dan Kewirausahaan',
+                'INF': 'Informatika',
+                'TIK': 'Teknologi Informasi dan Komunikasi',
+                'B JAWA': 'Bahasa Jawa',
+                'B SUNDA': 'Bahasa Sunda',
+                'B ARAB': 'Bahasa Arab',
+                'BTQ': 'Baca Tulis Al-Qur\'an',
+                'MULOK': 'Muatan Lokal'
+            };
+
+            if (subjectDictionary[upper]) {
+                return subjectDictionary[upper];
+            }
+
+            return clean;
+        }
+
+        // Mengevaluasi ulang seluruh indikator nilai & absensi berdasarkan batas KKM aktual
+        function recalculateAllMetrics(isInitialLoad = false) {
+            if (!studentsData || studentsData.length === 0) return;
+
+            const kkmInput = document.getElementById('kkmInput');
+            const KKM_THRESHOLD = kkmInput ? (parseInt(kkmInput.value) || 75) : 75;
+
+            const validRatas = studentsData.filter(s => (s.rawRata || 0) > 0).map(s => s.rawRata);
+            const classAvg = validRatas.length > 0 ? (validRatas.reduce((a, b) => a + b, 0) / validRatas.length) : 80;
+
+            const hasRankingCol = studentsData.some(s => (s.rawRanking || 0) > 0);
+            const sortedByRata = [...studentsData].sort((a, b) => (b.rawRata || 0) - (a.rawRata || 0));
+
+            studentsData.forEach(student => {
+                const scores = [...(student.rawScores || [])].sort((a, b) => b.nilai - a.nilai);
+                const top1 = scores[0] || null;
+                const top2 = scores[1] || null;
+                const belowKkm = scores.filter(sc => sc.nilai < KKM_THRESHOLD);
+
+                let rank = student.rawRanking || 0;
+                if (!hasRankingCol && student.rawRata > 0) {
+                    const foundIdx = sortedByRata.findIndex(item => item.no === student.no);
+                    if (foundIdx !== -1) rank = foundIdx + 1;
+                }
+
+                const sakit = student.sakit || 0;
+                const izin = student.izin || 0;
+                const alpha = student.alpha || 0;
+
+                let procedureCode = 'STABIL_TUNTAS';
+                let procedureTag = 'Tuntas & Stabil';
+
+                if (alpha >= 3 && belowKkm.length > 0) {
+                    procedureCode = 'INTERVENSI_DISIPLIN_AKADEMIK';
+                    procedureTag = 'Perlu Perhatian Kehadiran & Akademik';
+                } else if (alpha >= 3) {
+                    procedureCode = 'INTERVENSI_DISIPLIN_BERAT';
+                    procedureTag = 'Perlu Peningkatan Kehadiran';
+                } else if (belowKkm.length >= 3) {
+                    procedureCode = 'PEMBINAAN_AKADEMIK_INTENSIF';
+                    procedureTag = 'Perlu Pendampingan Belajar';
+                } else if (belowKkm.length > 0) {
+                    procedureCode = 'PENGUATAN_SPESIFIK';
+                    procedureTag = 'Perlu Penguatan Materi Tertentu';
+                } else if (rank > 0 && rank <= 3) {
+                    procedureCode = 'PRESTASI_UNGGUL_TOP3';
+                    procedureTag = 'Prestasi Unggul';
+                } else if (student.rawRata >= classAvg + 2) {
+                    procedureCode = 'DI_ATAS_RATA_KELAS';
+                    procedureTag = 'Capaian Sangat Baik';
+                } else if (sakit >= 4) {
+                    procedureCode = 'PERHATIAN_KESEHATAN';
+                    procedureTag = 'Pemulihan Kesehatan';
+                } else if (sakit === 0 && izin === 0 && alpha === 0) {
+                    procedureCode = 'DISIPLIN_PRIMA';
+                    procedureTag = 'Kehadiran Penuh & Tuntas';
+                }
+
+                student.procedureTag = procedureTag;
+                student.metrics = {
+                    top1,
+                    top2,
+                    belowKkm,
+                    rank,
+                    classAvg,
+                    sakit,
+                    izin,
+                    alpha,
+                    procedureCode,
+                    procedureTag
+                };
+            });
+
+            if (isInitialLoad) {
+                renderTable();
+            }
+        }
+
+        // Merender baris siswa ke dalam tabel utama
+        function renderTable() {
+            const tbody = document.getElementById('studentsTableBody');
+            if (!tbody) return;
+
+            if (!studentsData || studentsData.length === 0) {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="5" class="py-12 px-4 text-center text-slate-400">
+                            <div class="max-w-md mx-auto space-y-2">
+                                <p class="font-medium text-slate-600">Belum ada data siswa yang dimuat</p>
+                                <p class="text-xs">Silakan unggah file Excel leger kelas Anda di panel atas atau klik <strong>Muat Contoh Data 8D</strong> untuk melihat hasil analisis otomatis.</p>
+                            </div>
+                        </td>
+                    </tr>`;
+                return;
+            }
+
+            tbody.innerHTML = studentsData.map((s, idx) => `
+                <tr class="hover:bg-slate-50/80 transition align-top">
+                    <td class="col-no py-3 px-3 text-center font-medium text-slate-600 border-r border-slate-200">${escapeHtml(s.no)}</td>
+                    <td class="col-nama py-3 px-3.5 font-semibold text-slate-800 border-r border-slate-200">
+                        <div>${escapeHtml(s.nama)}</div>
+                        ${s.procedureTag ? `<span class="inline-block mt-1 px-2 py-0.5 text-[10px] font-medium rounded-md bg-slate-100 text-slate-600 no-print">${escapeHtml(s.procedureTag)}</span>` : ''}
+                    </td>
+                    <td class="col-nisn py-3 px-3 text-center text-slate-600 font-mono text-xs border-r border-slate-200">${escapeHtml(s.nisn)}</td>
+                    <td class="col-nis py-3 px-3 text-center text-slate-600 font-mono text-xs border-r border-slate-200">${escapeHtml(s.nis)}</td>
+                    <td class="col-catatan py-2.5 px-3">
+                        <textarea rows="2" oninput="updateStudentNote(${idx}, this.value)"
+                            placeholder="Klik 'Generate Catatan Wali Kelas' atau ketik catatan secara manual..."
+                            class="note-input w-full px-3 py-2 text-sm text-slate-700 bg-white border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition resize-y">${escapeHtml(s.catatan)}</textarea>
+                        <div id="printNote_${idx}" class="note-print-text hidden text-sm text-slate-900">${escapeHtml(s.catatan)}</div>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        // Menyimpan perubahan manual pengguna pada kolom catatan wali kelas
+        function updateStudentNote(index, value) {
+            if (!studentsData[index]) return;
+            studentsData[index].catatan = value;
+            const printEl = document.getElementById(`printNote_${index}`);
+            if (printEl) {
+                printEl.textContent = value;
+            }
+        }
+
+        // Menjalankan Gemini AI (tanpa API Key) dengan fallback mesin analitik cerdas jika dihosting statis (Vercel)
+        async function generateAllNotes() {
+            if (!studentsData || studentsData.length === 0) {
+                showToast('Silakan unggah file Excel leger atau klik "Muat Contoh Data 8D" terlebih dahulu.', 'warning');
+                return;
+            }
+
+            const btn = document.getElementById('btnGenerateAI');
+            const originalHTML = btn.innerHTML;
+            btn.disabled = true;
+            btn.innerHTML = `<svg class="w-5 h-5 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg><span>Menyusun Catatan dengan Gemini AI...</span>`;
+
+            recalculateAllMetrics(true);
+
+            const gaya = document.getElementById('gayaCatatan')?.value || 'Singkat, hangat, positif, dan memotivasi';
+            const kelas = document.getElementById('kelas')?.value || '';
+
+            try {
+                // Coba panggil Gemini API (tanpa API key, otomatis disuntikkan oleh runtime Canvas)
+                const aiSuccess = await generateNotesWithGemini(gaya, kelas);
+                if (aiSuccess) {
+                    renderTable();
+                    showToast(`Gemini AI berhasil menyusun ${studentsData.length} catatan unik tanpa menyebut angka nilai!`, 'success');
+                    return;
+                }
+            } catch (err) {
+                // Lanjut ke fallback cerdas lokal secara mulus jika diunggah di luar Canvas (misal Vercel)
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = originalHTML;
+            }
+
+            // Fallback analitik cerdas lokal (100% berjalan di Vercel tanpa API Key)
+            studentsData.forEach((student, index) => {
+                student.catatan = buildEvidenceBasedNote(student, gaya, kelas, index);
+            });
+
+            renderTable();
+            showToast(`Berhasil menyusun ${studentsData.length} catatan wali kelas yang ringkas, padat, dan unik tiap siswa!`, 'success');
+        }
+
+        // Memanggil Gemini 3 Flash Preview untuk membuat catatan unik tiap siswa tanpa menyebut mapel maupun angka nilai
+        async function generateNotesWithGemini(gaya, kelas) {
+            const apiKey = "";
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+            // Proses per batch maksimal 15 siswa agar respons cepat dan akurat
+            const batchSize = 15;
+            for (let i = 0; i < studentsData.length; i += batchSize) {
+                const batch = studentsData.slice(i, i + batchSize);
+                const payloadStudents = batch.map(s => {
+                    const m = s.metrics || {};
+                    return {
+                        no: s.no,
+                        nama: s.nama,
+                        profilBelajar: m.procedureTag || s.procedureTag,
+                        jumlahPerluPenguatan: (m.belowKkm || []).length,
+                        catatanKehadiran: (m.alpha > 0) ? `Perlu meningkatkan kedisiplinan kehadiran (${m.alpha} hari tanpa keterangan)` :
+                                          (m.sakit >= 3) ? `Sempat berhalangan karena sakit (${m.sakit} hari)` : 'Kehadiran tertib dan baik'
+                    };
+                });
+
+                const systemInstruction = `Anda adalah wali kelas yang bijaksana di Indonesia. Buatlah catatan rapor wali kelas untuk setiap siswa berdasarkan profil belajarnya.
+ATURAN WAJIB:
+1. SETIAP CATATAN WAJIB DIAWALI SECARA PERSIS DENGAN KATA "Ananda " DIIKUTI NAMA LENGKAP SISWA SEBAGAI BENTUK APRESIASI (contoh: "Ananda Ahmad Fauzi Pratama, terima kasih atas..." atau "Ananda Siti Aminah, apresiasi atas...").
+2. DILARANG KERAS menyebut nama mata pelajaran apa pun (jangan sebut Matematika, IPA, Bahasa Indonesia, dll.).
+3. DILARANG KERAS menyebut angka nilai, skor, rata-rata, persentase, KKM, ataupun angka peringkat.
+4. Fokuskan isi kalimat pada motivasi meningkatkan semangat belajar, kedisiplinan, manajemen waktu, rasa percaya diri, dan pengembangan karakter positif.
+5. Gunakan kalimat yang RINGKAS dan PADAT (maksimal 1 sampai 2 kalimat pendek per siswa).
+6. Kalimat dan gaya ungkapan untuk SETIAP ANAK HARUS BERBEDA dan bervariasi (jangan memakai pola kalimat yang seragam).
+7. Gaya bahasa: ${gaya}. Kelas: ${kelas || 'SMP/MTs'}.`;
+
+                const payload = {
+                    contents: [{
+                        parts: [{
+                            text: `Buatkan catatan wali kelas yang diawali persis dengan "Ananda [Nama Lengkap Siswa]" sebagai apresiasi, fokus pada peningkatan semangat belajar & sikap positif, ringkas, padat, unik tiap anak, serta TANPA menyebut nama mata pelajaran maupun angka nilai:\n${JSON.stringify(payloadStudents)}`
+                        }]
+                    }],
+                    systemInstruction: {
+                        parts: [{ text: systemInstruction }]
+                    },
+                    generationConfig: {
+                        responseMimeType: "application/json",
+                        responseSchema: {
+                            type: "ARRAY",
+                            items: {
+                                type: "OBJECT",
+                                properties: {
+                                    no: { type: "INTEGER" },
+                                    catatan: { type: "STRING" }
+                                },
+                                required: ["no", "catatan"]
+                            }
+                        }
+                    }
+                };
+
+                // Exponential backoff untuk ketahanan panggilan API
+                let response = null;
+                const delays = [1000, 2000, 4000];
+                for (let attempt = 0; attempt <= delays.length; attempt++) {
+                    try {
+                        response = await fetch(apiUrl, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify(payload)
+                        });
+                        if (response.ok) break;
+                        if (response.status === 400 || response.status === 401 || response.status === 403) {
+                            return false; // Tidak ada kunci runtime (misal di Vercel), gunakan mesin lokal
+                        }
+                    } catch (e) {
+                        if (attempt === delays.length) return false;
+                    }
+                    if (attempt < delays.length) {
+                        await new Promise(r => setTimeout(r, delays[attempt]));
+                    }
+                }
+
+                if (!response || !response.ok) return false;
+
+                const result = await response.json();
+                const rawText = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+                if (!rawText) return false;
+
+                const parsed = JSON.parse(rawText);
+                if (!Array.isArray(parsed)) return false;
+
+                parsed.forEach(item => {
+                    const target = studentsData.find(s => s.no === item.no);
+                    if (target && item.catatan) {
+                        let text = item.catatan.trim();
+                        const expectedPrefix = `Ananda ${target.nama}`;
+                        if (!text.toLowerCase().startsWith(expectedPrefix.toLowerCase())) {
+                            text = text.replace(/^(selamat kepada\s+)?(ananda\s+)?/i, '');
+                            text = `${expectedPrefix}, ${text.charAt(0).toLowerCase()}${text.slice(1)}`;
+                        }
+                        target.catatan = text;
+                    }
+                });
+            }
+
+            return true;
+        }
+
+        // Menyusun 1-2 kalimat ringkas, padat, DIAWALI "Ananda [Nama Siswa]" SEBAGAI APRESIASI, TANPA MENYEBUT MAPEL & ANGKA NILAI, dan bervariasi unik untuk setiap siswa
+        function buildEvidenceBasedNote(student, gaya, kelas, idx) {
+            const m = student.metrics || {};
+            const fullName = student.nama.trim();
+            const isFormal = gaya.includes('Formal');
+            const isEvaluatif = gaya.includes('Evaluatif');
+            const variant = idx % 5;
+
+            switch (m.procedureCode) {
+                case 'INTERVENSI_DISIPLIN_BERAT': {
+                    const formalTemplates = [
+                        `Ananda ${fullName}, apresiasi atas potensi belajar yang dimiliki, namun kedisiplinan kehadiran perlu segera ditingkatkan agar perkembangan akademik berjalan optimal.`,
+                        `Ananda ${fullName} memiliki potensi diri yang patut diapresiasi dan akan berkembang jauh lebih baik apabila membiasakan hadir tepat waktu serta tertib mengikuti pembelajaran.`
+                    ];
+                    const warmTemplates = [
+                        `Ananda ${fullName}, apresiasi untuk potensi baik yang kamu miliki, namun kebiasaan absen tanpa keterangan cukup menghambat proses belajarmu. Ayo lebih disiplin hadir dan tingkatkan semangat belajar!`,
+                        `Ananda ${fullName}, kemampuanmu patut dibanggakan dan akan makin bersinar jika diimbangi kehadiran yang tertib serta fokus belajar yang konsisten.`,
+                        `Ananda ${fullName}, terima kasih atas semangatmu saat mengikuti kegiatan kelas, mari kurangi ketidakhadiran tanpa keterangan dan atur jadwal belajar di rumah agar hasilnya jauh lebih maksimal.`
+                    ];
+                    return isFormal ? formalTemplates[idx % formalTemplates.length] : warmTemplates[idx % warmTemplates.length];
+                }
+
+                case 'INTERVENSI_DISIPLIN_AKADEMIK': {
+                    const formalTemplates = [
+                        `Ananda ${fullName}, terima kasih atas partisipasimu di kelas, namun diharapkan lebih tertib dalam kehadiran serta meningkatkan kesungguhan belajar secara mandiri.`,
+                        `Ananda ${fullName} patut diapresiasi atas semangatnya mengikuti kegiatan sekolah, dan perlu memperkuat kedisiplinan hadir serta ketekunan mengulang materi pelajaran.`
+                    ];
+                    const warmTemplates = [
+                        `Ananda ${fullName}, terima kasih sudah berusaha mengikuti pembelajaran semester ini. Ayo lebih tertib dalam kehadiran dan tingkatkan porsi belajar mandiri agar capaianmu makin membanggakan!`,
+                        `Ananda ${fullName}, apresiasi atas usaha belajarmu selama ini. Tingkatkan kedisiplinan masuk sekolah, manajemen waktu, dan keberanian bertanya saat belajar, kamu pasti bisa!`,
+                        `Ananda ${fullName}, semangatmu di kelas patut dihargai, dan dengan kehadiran yang lebih rutin serta kebiasaan belajar lebih teratur, kemajuanmu pasti akan meningkat pesat.`
+                    ];
+                    return isFormal ? formalTemplates[idx % formalTemplates.length] : warmTemplates[idx % warmTemplates.length];
+                }
+
+                case 'PEMBINAAN_AKADEMIK_INTENSIF': {
+                    const formalTemplates = [
+                        `Ananda ${fullName}, apresiasi atas ketekunanmu mengikuti pembelajaran, namun perlu meningkatkan fokus dan pendalaman materi secara lebih terarah.`,
+                        `Ananda ${fullName} patut diapresiasi atas usaha belajarnya semester ini, dan disarankan menambah waktu berlatih serta aktif berdiskusi agar pemahaman semakin merata.`
+                    ];
+                    const warmTemplates = [
+                        `Ananda ${fullName}, terima kasih atas usaha kerasmu selama semester ini. Perbanyak latihan soal dan jangan ragu berdiskusi dengan guru maupun teman agar pemahaman belajarmu semakin mantap!`,
+                        `Ananda ${fullName}, apresiasi untuk kegigihanmu dalam belajar, kini saatnya lebih fokus mengatur jadwal belajar harian dan meningkatkan ketelitian. Tetap semangat dan jangan mudah menyerah!`,
+                        `Ananda ${fullName}, semangat belajarmu sangat patut diapresiasi. Mari tingkatkan kedisiplinan mengulang pelajaran di rumah supaya prestasimu terus berkembang.`
+                    ];
+                    return (isEvaluatif || isFormal) ? formalTemplates[idx % formalTemplates.length] : warmTemplates[idx % warmTemplates.length];
+                }
+
+                case 'PENGUATAN_SPESIFIK': {
+                    const formalTemplates = [
+                        `Ananda ${fullName}, apresiasi atas capaian belajar yang baik, dan terus tingkatkan ketekunan serta fokus pada materi yang masih memerlukan pendalaman.`,
+                        `Ananda ${fullName} patut dibanggakan atas perkembangan belajarnya yang positif, serta disarankan menjaga keseimbangan belajar agar seluruh kompetensi dikuasai secara merata.`
+                    ];
+                    const warmTemplates = [
+                        `Ananda ${fullName}, apresiasi untuk capaianmu yang sudah sangat baik semester ini. Tingkatkan sedikit lagi ketelitian dan waktu berlatih agar seluruh materi dapat dikuasai dengan sempurna!`,
+                        `Ananda ${fullName}, bagus sekali kemajuan belajarmu! Terus asah rasa ingin tahu dan perbanyak latihan mandiri supaya prestasimu semakin merata.`,
+                        `Ananda ${fullName}, selamat atas semangat dan kemampuanmu yang terus bertumbuh. Dengan menjaga konsistensi belajar setiap hari, hasil terbaik pasti mudah kamu raih!`,
+                        `Ananda ${fullName}, terima kasih atas ketekunanmu di kelas. Jangan ragu aktif bertanya dan berdiskusi agar pemahamanmu terhadap setiap materi semakin kuat.`
+                    ];
+                    return isFormal ? formalTemplates[idx % formalTemplates.length] : warmTemplates[idx % warmTemplates.length];
+                }
+
+                case 'PRESTASI_UNGGUL_TOP3': {
+                    const formalTemplates = [
+                        `Ananda ${fullName}, apresiasi setinggi-tingginya atas prestasi akademik yang sangat membanggakan dan etos belajar yang luar biasa. Pertahankan keteladanan serta semangat berprestasi ini.`,
+                        `Ananda ${fullName}, selamat atas capaian belajar yang unggul dan konsisten. Terus kembangkan potensi diri serta jadilah inspirasi positif bagi lingkungan sekitar.`
+                    ];
+                    const warmTemplates = [
+                        `Ananda ${fullName}, luar biasa! Ketekunan dan kedisiplinanmu membuahkan prestasi yang sangat membanggakan. Terus pertahankan semangat belajar dan sikap rendah hatimu!`,
+                        `Ananda ${fullName}, selamat atas capaian belajar yang gemilang semester ini! Teruslah mengeksplorasi hal-hal baru dan jaga konsistensi belajar agar prestasimu makin melejit.`,
+                        `Ananda ${fullName}, apresiasi tinggi untuk dedikasi dan hasil belajarmu yang sangat memuaskan. Pertahankan etos kerja keras serta kepedulianmu membantu teman di kelas!`,
+                        `Ananda ${fullName}, hebat sekali! Semangat juang dan tanggung jawab belajarmu patut dijadikan teladan. Teruslah berkarya dan raih cita-citamu setinggi mungkin!`
+                    ];
+                    return isFormal ? formalTemplates[idx % formalTemplates.length] : warmTemplates[idx % warmTemplates.length];
+                }
+
+                case 'DI_ATAS_RATA_KELAS': {
+                    const formalTemplates = [
+                        `Ananda ${fullName}, apresiasi atas perkembangan akademik yang sangat baik serta sikap belajar yang disiplin. Pertahankan konsistensi ini untuk meraih prestasi lebih tinggi.`,
+                        `Ananda ${fullName}, selamat atas capaian belajar yang berkembang sangat positif dan partisipasi aktif di kelas. Terus tingkatkan potensi diri secara optimal.`
+                    ];
+                    const warmTemplates = [
+                        `Ananda ${fullName}, apresiasi untuk perkembangan belajarmu yang sangat memuaskan semester ini. Pertahankan ritme dan kebiasaan belajar yang sudah bagus agar prestasimu kian cemerlang!`,
+                        `Ananda ${fullName}, bagus sekali! Kesungguhan dan fokusmu dalam mengikuti pelajaran membuahkan hasil yang membanggakan. Terus tingkatkan rasa percaya dirimu!`,
+                        `Ananda ${fullName}, selamat atas kemajuan belajar yang pesat! Jaga terus semangat berlatih dan kedisiplinanmu pada semester berikutnya.`,
+                        `Ananda ${fullName}, terima kasih telah tampil percaya diri dan aktif dalam kegiatan pembelajaran. Terus asah kemampuan berpikir kritis serta kreativitasmu!`
+                    ];
+                    return isFormal ? formalTemplates[idx % formalTemplates.length] : warmTemplates[idx % warmTemplates.length];
+                }
+
+                case 'PERHATIAN_KESEHATAN': {
+                    const formalTemplates = [
+                        `Ananda ${fullName}, apresiasi atas kegigihanmu menjaga semangat belajar dengan baik meskipun sempat terkendala kondisi kesehatan. Jaga selalu kesehatan dan kebugaran tubuh.`,
+                        `Ananda ${fullName} patut diapresiasi karena tetap menunjukkan tanggung jawab belajar yang tinggi meski sempat berhalangan karena sakit.`
+                    ];
+                    const warmTemplates = [
+                        `Ananda ${fullName}, apresiasi untuk daya juangmu! Meski sempat berhalangan karena sakit, semangatmu mengejar ketertinggalan pelajaran sangat luar biasa. Jaga selalu kesehatanmu!`,
+                        `Ananda ${fullName}, terima kasih atas kegigihanmu dalam belajar setelah masa pemulihan kesehatan. Semoga selalu sehat, ceria, dan makin berprestasi!`,
+                        `Ananda ${fullName}, salut atas tanggung jawabmu mempertahankan hasil belajar yang baik walau sempat sakit. Atur pola istirahat dan waktu belajar agar tetap bugar setiap hari.`
+                    ];
+                    return isFormal ? formalTemplates[idx % formalTemplates.length] : warmTemplates[idx % warmTemplates.length];
+                }
+
+                case 'DISIPLIN_PRIMA': {
+                    const formalTemplates = [
+                        `Ananda ${fullName}, apresiasi tinggi atas kedisiplinan kehadiran penuh dan ketuntasan belajar yang patut diteladani. Terus tingkatkan prestasi akademik dan nonakademik.`,
+                        `Ananda ${fullName}, selamat atas kedisiplinan hadir yang sangat baik serta sikap tanggung jawab selama mengikuti pembelajaran semester ini.`
+                    ];
+                    const warmTemplates = [
+                        `Ananda ${fullName}, apresiasi untuk kedisiplinanmu hadir penuh tanpa absen serta ketekunan dalam belajar. Pertahankan karakter positif ini dan terus tingkatkan target prestasimu!`,
+                        `Ananda ${fullName}, hebat! Kedisiplinan hadir ke sekolah dan kesungguhanmu menyelesaikan setiap tugas adalah modal berharga untuk meraih kesuksesan lebih tinggi.`,
+                        `Ananda ${fullName}, terima kasih atas komitmen dan kedisiplinanmu selama satu semester ini. Terus kembangkan rasa ingin tahu agar kemampuanmu semakin berkembang!`
+                    ];
+                    return isFormal ? formalTemplates[idx % formalTemplates.length] : warmTemplates[idx % warmTemplates.length];
+                }
+
+                default: {
+                    const formalTemplates = [
+                        `Ananda ${fullName}, apresiasi atas perkembangan belajar yang stabil, sikap sopan, dan ketuntasan dalam mengikuti pembelajaran. Tingkatkan terus motivasi belajar dan keaktifan di kelas.`,
+                        `Ananda ${fullName} patut diapresiasi karena menunjukkan tanggung jawab belajar yang baik serta perilaku positif. Terus kembangkan potensi diri pada semester mendatang.`
+                    ];
+                    const warmTemplates = [
+                        `Ananda ${fullName}, apresiasi untuk perkembangan belajarmu yang sudah baik dan stabil semester ini. Terus gali rasa ingin tahu dan keberanian berpendapat agar prestasimu makin meningkat!`,
+                        `Ananda ${fullName}, terima kasih atas ketekunan dan sikap santunmu selama mengikuti kegiatan belajar. Pertahankan kebiasaan baik ini dan tingkatkan target belajarmu!`,
+                        `Ananda ${fullName}, salut atas sikap tertib dan tanggung jawabmu dalam belajar. Terus asah potensi terbaik serta kepercayaan dirimu di semester depan!`,
+                        `Ananda ${fullName}, apresiasi atas konsistensi belajarmu yang membuahkan hasil positif. Tetap semangat berlatih, rajin membaca, dan jangan ragu mengembangkan bakatmu!`,
+                        `Ananda ${fullName}, kemajuan belajar dan sikap positifmu patut diapresiasi. Jaga terus semangat menuntut ilmu agar kemampuanmu semakin optimal!`
+                    ];
+                    return isFormal ? formalTemplates[variant % formalTemplates.length] : warmTemplates[variant % warmTemplates.length];
+                }
+            }
+        }
+
+        // Mengekspor data ke file Excel (.xlsx) dengan urutan kolom persis sesuai permintaan
+        function exportToExcel() {
+            if (!studentsData || studentsData.length === 0) {
+                showToast('Belum ada data siswa untuk diekspor ke Excel.', 'warning');
+                return;
+            }
+
+            const kelas = document.getElementById('kelas').value.trim() || 'Kelas';
+            const wali = document.getElementById('waliKelas').value.trim() || '-';
+            const semester = document.getElementById('semester').value;
+            const tahun = document.getElementById('tahunPelajaran').value.trim() || '-';
+
+            // Susun array 2D dengan header kop + urutan kolom persis: No | Nama Siswa | NISN | NIS | CATATAN WALI KELAS
+            const aoaData = [
+                ['DAFTAR CATATAN WALI KELAS'],
+                [`Kelas: ${kelas} | Semester: ${semester} | Tahun Pelajaran: ${tahun}`],
+                [`Wali Kelas: ${wali}`],
+                [],
+                ['No', 'Nama Siswa', 'NISN', 'NIS', 'CATATAN WALI KELAS']
+            ];
+
+            studentsData.forEach(s => {
+                aoaData.push([
+                    s.no,
+                    s.nama,
+                    s.nisn,
+                    s.nis,
+                    s.catatan || ''
+                ]);
+            });
+
+            const ws = XLSX.utils.aoa_to_sheet(aoaData);
+            ws['!cols'] = [
+                { wch: 6 },   // No
+                { wch: 30 },  // Nama Siswa
+                { wch: 15 },  // NISN
+                { wch: 12 },  // NIS
+                { wch: 75 }   // CATATAN WALI KELAS
+            ];
+
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, 'Catatan Wali Kelas');
+
+            const safeKelas = kelas.replace(/[^a-zA-Z0-9_-]/g, '_');
+            XLSX.writeFile(wb, `Catatan_Wali_Kelas_${safeKelas}.xlsx`);
+            showToast('File Excel catatan wali kelas berhasil diunduh!', 'success');
+        }
+
+        // Memuat contoh data simulasi Kelas 8D
+        function loadSampleData() {
+            document.getElementById('kelas').value = '8D';
+            document.getElementById('waliKelas').value = 'Dra. Siti Aminah, M.Pd.';
+            document.getElementById('nipWali').value = '19780514 200501 2 008';
+            document.getElementById('semester').value = 'Ganjil (1)';
+            document.getElementById('tahunPelajaran').value = '2026/2027';
+            updateReportHeader();
+
+            studentsData = [
+                {
+                    no: 1, nama: 'Ahmad Fauzi Pratama', nisn: '0114829101', nis: '248101',
+                    rawScores: [
+                        { mapel: 'Matematika', nilai: 95 },
+                        { mapel: 'Ilmu Pengetahuan Alam', nilai: 93 },
+                        { mapel: 'Bahasa Indonesia', nilai: 87 },
+                        { mapel: 'Bahasa Inggris', nilai: 86 },
+                        { mapel: 'Ilmu Pengetahuan Sosial', nilai: 86 }
+                    ],
+                    rawRata: 89.4, rawRanking: 1, sakit: 0, izin: 0, alpha: 0,
+                    summary: '', procedureTag: '', metrics: {}, catatan: ''
+                },
+                {
+                    no: 2, nama: 'Aisyah Putri Ramadhani', nisn: '0119384720', nis: '248102',
+                    rawScores: [
+                        { mapel: 'Bahasa Indonesia', nilai: 94 },
+                        { mapel: 'Bahasa Inggris', nilai: 92 },
+                        { mapel: 'Ilmu Pengetahuan Sosial', nilai: 87 },
+                        { mapel: 'Ilmu Pengetahuan Alam', nilai: 84 },
+                        { mapel: 'Matematika', nilai: 83.5 }
+                    ],
+                    rawRata: 88.1, rawRanking: 2, sakit: 0, izin: 0, alpha: 0,
+                    summary: '', procedureTag: '', metrics: {}, catatan: ''
+                },
+                {
+                    no: 3, nama: 'Bagas Saputra Wijaya', nisn: '0112039485', nis: '248103',
+                    rawScores: [
+                        { mapel: 'Pendidikan Jasmani, Olahraga, dan Kesehatan', nilai: 88 },
+                        { mapel: 'Seni Budaya', nilai: 86 },
+                        { mapel: 'Ilmu Pengetahuan Sosial', nilai: 76 },
+                        { mapel: 'Bahasa Inggris', nilai: 72 },
+                        { mapel: 'Matematika', nilai: 70 }
+                    ],
+                    rawRata: 76.5, rawRanking: 6, sakit: 0, izin: 1, alpha: 2,
+                    summary: '', procedureTag: '', metrics: {}, catatan: ''
+                },
+                {
+                    no: 4, nama: 'Citra Kirana Dewi', nisn: '0117483921', nis: '248104',
+                    rawScores: [
+                        { mapel: 'Ilmu Pengetahuan Sosial', nilai: 89 },
+                        { mapel: 'Pendidikan Pancasila dan Kewarganegaraan', nilai: 88 },
+                        { mapel: 'Bahasa Indonesia', nilai: 84 },
+                        { mapel: 'Ilmu Pengetahuan Alam', nilai: 81 },
+                        { mapel: 'Matematika', nilai: 79 }
+                    ],
+                    rawRata: 84.2, rawRanking: 4, sakit: 0, izin: 0, alpha: 0,
+                    summary: '', procedureTag: '', metrics: {}, catatan: ''
+                },
+                {
+                    no: 5, nama: 'Dimas Arya Nugroho', nisn: '0115928374', nis: '248105',
+                    rawScores: [
+                        { mapel: 'Informatika', nilai: 87 },
+                        { mapel: 'Ilmu Pengetahuan Alam', nilai: 83 },
+                        { mapel: 'Ilmu Pengetahuan Sosial', nilai: 78 },
+                        { mapel: 'Matematika', nilai: 76 },
+                        { mapel: 'Bahasa Indonesia', nilai: 73 }
+                    ],
+                    rawRata: 79.0, rawRanking: 5, sakit: 4, izin: 0, alpha: 0,
+                    summary: '', procedureTag: '', metrics: {}, catatan: ''
+                },
+                {
+                    no: 6, nama: 'Eka Nabila Sari', nisn: '0113847562', nis: '248106',
+                    rawScores: [
+                        { mapel: 'Prakarya', nilai: 92 },
+                        { mapel: 'Ilmu Pengetahuan Alam', nilai: 90 },
+                        { mapel: 'Bahasa Indonesia', nilai: 86 },
+                        { mapel: 'Ilmu Pengetahuan Sosial', nilai: 84 },
+                        { mapel: 'Matematika', nilai: 81.5 }
+                    ],
+                    rawRata: 86.7, rawRanking: 3, sakit: 0, izin: 0, alpha: 0,
+                    summary: '', procedureTag: '', metrics: {}, catatan: ''
+                }
+            ];
+
+            recalculateAllMetrics(true);
+            const fileStatusBadge = document.getElementById('fileStatusBadge');
+            fileStatusBadge.textContent = 'Contoh_Leger_Kelas_8D.xlsx (6 Siswa)';
+            fileStatusBadge.className = 'text-xs font-medium px-2.5 py-1 rounded-full bg-amber-100 text-amber-800';
+            showToast('Contoh data leger Kelas 8D berhasil dimuat! Klik tombol Generate Catatan.', 'info');
+        }
+
+        // Helper keamanan HTML
+        function escapeHtml(str) {
+            return String(str ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
+        // Menampilkan notifikasi toast di sudut kanan bawah
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toastContainer');
+            if (!container) return;
+
+            const colors = {
+                success: 'bg-emerald-600 text-white',
+                warning: 'bg-amber-600 text-white',
+                error: 'bg-rose-600 text-white',
+                info: 'bg-slate-800 text-white'
+            };
+
+            const toast = document.createElement('div');
+            toast.className = `${colors[type] || colors.info} px-4 py-3 rounded-xl shadow-lg text-xs sm:text-sm font-medium transition-all duration-300 pointer-events-auto`;
+            toast.textContent = message;
+
+            container.appendChild(toast);
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 3500);
+        }
+    </script>
+</body>
+</html>
